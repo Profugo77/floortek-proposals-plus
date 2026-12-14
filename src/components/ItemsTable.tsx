@@ -30,6 +30,7 @@ const ItemsTable = ({ items, onUpdate, onRemove }: Props) => {
              <th className="px-3 py-2 text-right w-28">Precio Unit.</th>
              <th className="px-3 py-2 text-center w-20">Cant.</th>
              <th className="px-3 py-2 text-center w-20">Desc.%</th>
+              <th className="px-3 py-2 text-center w-24">Incluir IVA</th>
              <th className="px-3 py-2 text-right w-28">Subtotal</th>
              <th className="px-3 py-2 text-center w-16" title="Incluir imagen en PDF">
                <ImageIcon className="h-4 w-4 mx-auto" />
@@ -94,6 +95,18 @@ const ItemsTable = ({ items, onUpdate, onRemove }: Props) => {
                   onChange={(e) => onUpdate(i, "descuento", parseFloat(e.target.value) || 0)}
                   className="h-8 text-sm text-center w-full"
                 />
+              </td>
+              <td className="px-3 py-2 text-center">
+                {item.tipo === "mano_obra" && (
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs whitespace-nowrap">
+                    <Checkbox
+                      checked={item.incluir_iva === true}
+                      onCheckedChange={(checked) => onUpdate(i, "incluir_iva", checked === true ? 1 : 0)}
+                      aria-label={`Incluir IVA en ${item.producto_nombre}`}
+                    />
+                    21%
+                  </label>
+                )}
               </td>
               <td className="px-3 py-2 text-right font-semibold">
                 ${calcularSubtotalItem(item).toLocaleString("es-AR", { minimumFractionDigits: 2 })}

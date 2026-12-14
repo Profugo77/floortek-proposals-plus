@@ -1,0 +1,1 @@
+ALTER TABLE public.presupuesto_items ADD COLUMN incluir_iva boolean NOT NULL DEFAULT false; COMMENT ON COLUMN public.presupuesto_items.incluir_iva IS 'Para mano de obra: sumar 21% al precio neto cuando está activado. Materiales mantienen IVA incluido.';

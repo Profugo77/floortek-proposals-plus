@@ -118,7 +118,7 @@ function drawHeader(doc: jsPDF, headerData: string | null, presupuesto?: Presupu
 function drawItemsTable(doc: jsPDF, items: Presupuesto["items"], startY: number): number {
   const tableData = items.map((item) => [
     item.producto_nombre,
-    item.tipo === "material" ? "Material" : "Mano de Obra",
+    item.tipo === "material" ? "Material" : item.incluir_iva ? "Mano de Obra + IVA 21%" : "Mano de Obra",
     fmt(item.precio_unitario),
     item.cantidad.toString(),
     `${item.descuento}%`,

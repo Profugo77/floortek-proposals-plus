@@ -101,6 +101,7 @@ const Historial = () => {
       cantidad: i.cantidad,
       descuento: i.descuento,
       subtotal: i.subtotal,
+      incluir_iva: i.incluir_iva === true,
     });
 
     if (altsData && altsData.length > 0) {

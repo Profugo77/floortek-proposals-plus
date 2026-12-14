@@ -18,6 +18,7 @@ export interface PresupuestoItem {
   descuento: number;
   subtotal: number;
   mostrar_imagen?: boolean;
+  incluir_iva?: boolean;
 }
 
 export interface Alternativa {
@@ -51,6 +52,7 @@ export interface Presupuesto {
 export function calcularTotales(items: PresupuestoItem[]) {
   let netoMateriales = 0;
   let netoManoObra = 0;
+  let ivaManoObra = 0;
 
   items.forEach(item => {
     const subtotalConDesc = item.precio_unitario * item.cantidad * (1 - item.descuento / 100);
@@ -58,13 +60,13 @@ export function calcularTotales(items: PresupuestoItem[]) {
       // Precio YA incluye 21% IVA → neto = precio / 1.21
       netoMateriales += subtotalConDesc / 1.21;
     } else {
-      // Mano de obra: precio es el final, sin IVA
+      // Mano de obra: precio neto; IVA adicional solo si se solicita.
       netoManoObra += subtotalConDesc;
+      if (item.incluir_iva) ivaManoObra += subtotalConDesc * 0.21;
     }
   });
 
-  // Solo los materiales generan IVA (21% sobre el neto)
-  const ivaTotal = netoMateriales * 0.21;
+  const ivaTotal = netoMateriales * 0.21 + ivaManoObra;
   const total = netoMateriales + netoManoObra + ivaTotal;
 
   return {
@@ -75,6 +77,7 @@ export function calcularTotales(items: PresupuestoItem[]) {
   };
 }
 
-export function calcularSubtotalItem(item: Pick<PresupuestoItem, 'precio_unitario' | 'cantidad' | 'descuento'>) {
-  return Math.round(item.precio_unitario * item.cantidad * (1 - item.descuento / 100) * 100) / 100;
+export function calcularSubtotalItem(item: Pick<PresupuestoItem, 'precio_unitario' | 'cantidad' | 'descuento'> & Partial<Pick<PresupuestoItem, 'tipo' | 'incluir_iva'>>) {
+  const factorIva = item.tipo === 'mano_obra' && item.incluir_iva ? 1.21 : 1;
+  return Math.round(item.precio_unitario * item.cantidad * (1 - item.descuento / 100) * factorIva * 100) / 100;
 }

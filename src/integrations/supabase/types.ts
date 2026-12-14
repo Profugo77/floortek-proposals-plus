@@ -66,6 +66,7 @@ export type Database = {
           created_at: string
           descuento: number
           id: string
+          incluir_iva: boolean
           precio_unitario: number
           presupuesto_id: string
           producto_imagen: string | null
@@ -81,6 +82,7 @@ export type Database = {
           created_at?: string
           descuento?: number
           id?: string
+          incluir_iva?: boolean
           precio_unitario: number
           presupuesto_id: string
           producto_imagen?: string | null
@@ -95,6 +97,7 @@ export type Database = {
           created_at?: string
           descuento?: number
           id?: string
+          incluir_iva?: boolean
           precio_unitario?: number
           presupuesto_id?: string
           producto_imagen?: string | null

@@ -202,7 +202,7 @@ const Index = () => {
   const updateItem = useCallback((index: number, field: string, value: string | number) => {
     setItems((prev) => {
       const updated = [...prev];
-      const parsedValue = field === "mostrar_imagen" ? value === 1 : value;
+      const parsedValue = field === "mostrar_imagen" || field === "incluir_iva" ? value === 1 : value;
       const item = { ...updated[index], [field]: parsedValue };
       item.subtotal = calcularSubtotalItem(item);
       updated[index] = item;
@@ -355,6 +355,7 @@ const Index = () => {
           const itemsToInsert = alt.items.map((item) => ({
             presupuesto_id: presupuestoId,
             alternativa_id: altRow.id,
+            incluir_iva: item.incluir_iva === true,
             producto_nombre: item.producto_nombre,
             producto_imagen: item.producto_imagen,
             tipo: item.tipo,
@@ -373,6 +374,7 @@ const Index = () => {
         // Insert items without alternativa
         const itemsToInsert = items.map((item) => ({
           presupuesto_id: presupuestoId,
+          incluir_iva: item.incluir_iva === true,
           producto_nombre: item.producto_nombre,
           producto_imagen: item.producto_imagen,
           tipo: item.tipo,
