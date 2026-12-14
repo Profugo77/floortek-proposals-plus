@@ -8,6 +8,13 @@
       "when": 1797256854954,
       "tag": "0000_iva_opcional_mano_obra",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797257166292,
+      "tag": "0001_restrict_selected_access_to_approved_accounts",
+      "breakpoints": true
     }
   ]
 }

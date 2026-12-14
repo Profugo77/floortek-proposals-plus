@@ -1,4 +1,5 @@
 # Tareas
-- [x] Guardar la elección de IVA por ítem de mano de obra sin modificar presupuestos existentes.
-- [x] Agregar casilla, cálculos y detalle en PDF para lista simple y alternativas.
-- [x] Verificar cálculos, interacción, PDF y reapertura con IVA opcional usando datos de prueba simulados, sin modificar presupuestos reales.
+- [x] Activar protección contra contraseñas filtradas.
+- [x] Restringir presupuestos, alternativas, ítems y productos a cuentas aprobadas.
+- [x] Bloquear inserciones directas de perfiles conservando su creación automática al registrarse.
+- [x] Verificar permisos con once pruebas directas, acceso del equipo aprobado en pantalla y estado resuelto de los seis hallazgos seleccionados.
