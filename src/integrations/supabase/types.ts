@@ -26,6 +26,7 @@ export type Database = {
           subtotal_materiales: number
           total: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -73,6 +74,7 @@ export type Database = {
           tipo: string
           unidad: string | null
         }
+        ComputedFields: never
         Insert: {
           alternativa_id?: string | null
           cantidad?: number
@@ -133,6 +135,7 @@ export type Database = {
           subtotal_materiales: number
           total: number
         }
+        ComputedFields: never
         Insert: {
           cliente_direccion?: string
           cliente_nombre?: string
@@ -175,6 +178,7 @@ export type Database = {
           tipo: string
           unidad: string | null
         }
+        ComputedFields: never
         Insert: {
           categoria?: string
           created_at?: string
@@ -207,6 +211,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           approved?: boolean
           created_at?: string
@@ -228,7 +233,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      get_next_presupuesto_numero: { Args: never; Returns: number }
+      get_next_presupuesto_numero: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       is_approved: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
