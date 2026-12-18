@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Alternativa, PresupuestoItem, Producto, calcularTotales, calcularSubtotalItem } from "@/types/presupuesto";
+import { Alternativa, Moneda, MONEDAS, PresupuestoItem, Producto, calcularTotales, calcularSubtotalItem, normalizarMoneda } from "@/types/presupuesto";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Plus, Trash2, Copy, Layers } from "lucide-react";
@@ -29,6 +29,7 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
       id: crypto.randomUUID(),
       nombre: `Alternativa ${alternativas.length + 1}`,
       orden: alternativas.length,
+      moneda: normalizarMoneda(alternativas[alternativas.length - 1]?.moneda),
       items: [],
       subtotal_materiales: 0,
       subtotal_mano_obra: 0,
@@ -37,7 +38,7 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
     };
     onChange((prev) => [...prev, newAlt]);
     setActiveTab(newAlt.id);
-  }, [alternativas.length, onChange]);
+  }, [alternativas, onChange]);
 
   const removeAlternativa = useCallback((id: string) => {
     onChange((prev) => {
@@ -77,6 +78,10 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
     onChange((prev) => prev.map((a) => (a.id === id ? { ...a, nombre } : a)));
   }, [onChange]);
 
+  const setMonedaAlternativa = useCallback((id: string, moneda: Moneda) => {
+    onChange((prev) => prev.map((a) => (a.id === id ? { ...a, moneda } : a)));
+  }, [onChange]);
+
   const updateAltItems = useCallback((altId: string, getNewItems: (currentItems: PresupuestoItem[]) => PresupuestoItem[]) => {
     onChange((prev) =>
       prev.map((a) => {
@@ -90,15 +95,19 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
 
   const addProductoToAlt = useCallback((altId: string, producto: Producto) => {
     const itemId = crypto.randomUUID();
+    // El catálogo está en pesos: en una alternativa en dólares el precio se carga a mano.
+    const enDolares = normalizarMoneda(alternativas.find((a) => a.id === altId)?.moneda) === "USD";
+    const precio = enDolares ? 0 : producto.precio;
+    if (enDolares) toast.info("El catálogo está en pesos: cargá el precio en dólares de este producto");
     const newItem: PresupuestoItem = {
       id: itemId,
       producto_nombre: producto.nombre,
       producto_imagen: producto.imagen_url,
       tipo: producto.tipo,
-      precio_unitario: producto.precio,
+      precio_unitario: precio,
       cantidad: 1,
       descuento: 0,
-      subtotal: producto.precio,
+      subtotal: precio,
     };
     updateAltItems(altId, (items) => [...items, newItem]);
 
@@ -118,7 +127,7 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
         supabase.from("productos").update({ m2_por_caja: data.m2_por_caja }).eq("nombre", producto.nombre).then(() => {});
       }
     }).catch(() => {});
-  }, [updateAltItems]);
+  }, [updateAltItems, alternativas]);
 
   const addManualItemToAlt = useCallback((altId: string) => {
     if (!manualNombre || !manualPrecio) {
@@ -200,7 +209,7 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
           <TabsList className="w-full flex-wrap h-auto gap-1">
             {alternativas.map((alt) => (
               <TabsTrigger key={alt.id} value={alt.id} className="text-xs">
-                {alt.nombre}
+                {alt.nombre}{alt.moneda === "USD" ? " (US$)" : ""}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -214,6 +223,16 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
                   onChange={(e) => renameAlternativa(alt.id, e.target.value)}
                   className="h-8 text-sm max-w-[200px]"
                 />
+                <Select value={normalizarMoneda(alt.moneda)} onValueChange={(v) => setMonedaAlternativa(alt.id, v as Moneda)}>
+                  <SelectTrigger className="h-8 w-[150px] text-sm" aria-label={`Moneda de ${alt.nombre}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MONEDAS.map((m) => (
+                      <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Button variant="ghost" size="sm" onClick={() => duplicateAlternativa(alt.id)} className="gap-1 text-xs">
                   <Copy className="h-3.5 w-3.5" /> Duplicar
                 </Button>
@@ -237,7 +256,7 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
                   <Input placeholder="Nombre del producto" value={manualNombre} onChange={(e) => setManualNombre(e.target.value)} />
                 </div>
                 <div className="w-28">
-                  <Label className="text-xs text-muted-foreground">Precio</Label>
+                  <Label className="text-xs text-muted-foreground">Precio{alt.moneda === "USD" ? " (US$)" : ""}</Label>
                   <Input type="number" placeholder="Precio" value={manualPrecio} onChange={(e) => setManualPrecio(e.target.value)} />
                 </div>
                 <div className="w-36">
@@ -260,6 +279,7 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
                 items={alt.items}
                 onUpdate={(i, f, v) => updateItemInAlt(alt.id, i, f, v)}
                 onRemove={(i) => removeItemFromAlt(alt.id, i)}
+                moneda={normalizarMoneda(alt.moneda)}
               />
 
               {/* Totals */}
@@ -268,6 +288,7 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
                 subtotalManoObra={alt.subtotal_mano_obra}
                 iva={alt.iva}
                 total={alt.total}
+                moneda={normalizarMoneda(alt.moneda)}
               />
             </TabsContent>
           ))}

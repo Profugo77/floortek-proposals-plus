@@ -1,9 +1,10 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { Presupuesto, Alternativa, calcularSubtotalItem } from "@/types/presupuesto";
+import { Presupuesto, Moneda, Totales, calcularSubtotalItem, calcularTotales, formatMonto, normalizarMoneda, totalesPorMoneda } from "@/types/presupuesto";
 
 const EMERALD = [0, 121, 107] as const;
-const fmt = (n: number) => `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmt = formatMonto;
+const NOTA_USD = "Valores expresados en dólares estadounidenses (US$)";
 
 /** Load an image - supports both base64 data URLs and regular URLs */
 async function loadImageForPdf(url: string): Promise<string | null> {
@@ -115,14 +116,14 @@ function drawHeader(doc: jsPDF, headerData: string | null, presupuesto?: Presupu
 }
 
 /** Draw items table and return finalY */
-function drawItemsTable(doc: jsPDF, items: Presupuesto["items"], startY: number): number {
+function drawItemsTable(doc: jsPDF, items: Presupuesto["items"], startY: number, moneda?: Moneda): number {
   const tableData = items.map((item) => [
     item.producto_nombre,
     item.tipo === "material" ? "Material" : item.incluir_iva ? "Mano de Obra + IVA 21%" : "Mano de Obra",
-    fmt(item.precio_unitario),
+    fmt(item.precio_unitario, moneda),
     item.cantidad.toString(),
     `${item.descuento}%`,
-    fmt(calcularSubtotalItem(item)),
+    fmt(calcularSubtotalItem(item), moneda),
   ]);
 
   autoTable(doc, {
@@ -151,7 +152,7 @@ function drawItemsTable(doc: jsPDF, items: Presupuesto["items"], startY: number)
 }
 
 /** Draw totals block and return finalY */
-function drawTotals(doc: jsPDF, totales: { subtotal_materiales: number; subtotal_mano_obra: number; iva: number; total: number }, startY: number): number {
+function drawTotals(doc: jsPDF, totales: Totales, startY: number, moneda?: Moneda): number {
   const pageW = doc.internal.pageSize.getWidth();
   const finalY = startY + 10;
 
@@ -166,13 +167,13 @@ function drawTotals(doc: jsPDF, totales: { subtotal_materiales: number; subtotal
   doc.setFont("helvetica", "normal");
   doc.setTextColor(80, 80, 80);
   doc.text("Subtotal Materiales (neto):", totalsX, tY);
-  doc.text(fmt(totales.subtotal_materiales), valX, tY, { align: "right" });
+  doc.text(fmt(totales.subtotal_materiales, moneda), valX, tY, { align: "right" });
   tY += 7;
   doc.text("Subtotal Mano de Obra (neto):", totalsX, tY);
-  doc.text(fmt(totales.subtotal_mano_obra), valX, tY, { align: "right" });
+  doc.text(fmt(totales.subtotal_mano_obra, moneda), valX, tY, { align: "right" });
   tY += 7;
   doc.text("IVA (21%):", totalsX, tY);
-  doc.text(fmt(totales.iva), valX, tY, { align: "right" });
+  doc.text(fmt(totales.iva, moneda), valX, tY, { align: "right" });
   tY += 3;
   doc.setDrawColor(EMERALD[0], EMERALD[1], EMERALD[2]);
   doc.line(totalsX, tY, valX, tY);
@@ -181,7 +182,7 @@ function drawTotals(doc: jsPDF, totales: { subtotal_materiales: number; subtotal
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...EMERALD);
   doc.text("TOTAL:", totalsX, tY);
-  doc.text(fmt(totales.total), valX, tY, { align: "right" });
+  doc.text(fmt(totales.total, moneda), valX, tY, { align: "right" });
 
   return tY;
 }
@@ -231,51 +232,63 @@ export async function generatePresupuestoPdf(presupuesto: Presupuesto) {
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(11);
       doc.setFont("helvetica", "bold");
+      const altMoneda = normalizarMoneda(alt.moneda);
       doc.text(alt.nombre.toUpperCase(), 15, y + 6);
+      if (altMoneda === "USD") {
+        doc.setFontSize(8);
+        doc.text("VALORES EN DÓLARES (US$)", pageW - 15, y + 5.5, { align: "right" });
+      }
       y += 12;
 
       // Items table
-      const tableEndY = drawItemsTable(doc, alt.items, y);
+      const tableEndY = drawItemsTable(doc, alt.items, y, altMoneda);
 
       // Totals for this alternativa
-      const totalsEndY = drawTotals(doc, alt, tableEndY);
+      const totalsEndY = drawTotals(doc, alt, tableEndY, altMoneda);
       y = totalsEndY + 15;
     }
 
     // Total general de todas las alternativas
     if (presupuesto.mostrarTotalGeneral && presupuesto.alternativas!.length > 1) {
-      const grandTotal = presupuesto.alternativas!.reduce(
-        (acc, a) => ({
-          subtotal_materiales: acc.subtotal_materiales + a.subtotal_materiales,
-          subtotal_mano_obra: acc.subtotal_mano_obra + a.subtotal_mano_obra,
-          iva: acc.iva + a.iva,
-          total: acc.total + a.total,
-        }),
-        { subtotal_materiales: 0, subtotal_mano_obra: 0, iva: 0, total: 0 }
-      );
+      // Un total general por moneda: pesos y dólares nunca se suman entre sí.
+      const grupos = totalesPorMoneda(presupuesto.alternativas!);
 
-      // Check if we need a new page
-      if (y + 80 > pageH - 38) {
-        doc.addPage();
-        drawHeader(doc, headerData, presupuesto);
-        y = 37;
+      for (const grandTotal of grupos) {
+        // Check if we need a new page
+        if (y + 60 > pageH - 48) {
+          doc.addPage();
+          drawHeader(doc, headerData, presupuesto);
+          y = 37;
+        }
+
+        // Grand total header bar
+        doc.setFillColor(30, 30, 30);
+        doc.rect(10, y, pageW - 20, 8, "F");
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(11);
+        doc.setFont("helvetica", "bold");
+        const sufijo = grupos.length > 1 || grandTotal.moneda === "USD"
+          ? (grandTotal.moneda === "USD" ? " EN DÓLARES (US$)" : " EN PESOS ($)")
+          : "";
+        doc.text(`TOTAL GENERAL${sufijo}`, 15, y + 6);
+        y += 12;
+
+        y = drawTotals(doc, grandTotal, y - 5, grandTotal.moneda) + 12;
       }
-
-      // Grand total header bar
-      doc.setFillColor(30, 30, 30);
-      doc.rect(10, y, pageW - 20, 8, "F");
-      doc.setTextColor(255, 255, 255);
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "bold");
-      doc.text("TOTAL GENERAL", 15, y + 6);
-      y += 12;
-
-      drawTotals(doc, grandTotal, y - 5);
+      y -= 12;
     }
   } else {
     // Single items list (no alternativas)
-    const tableEndY = drawItemsTable(doc, presupuesto.items, y);
-    const totalsEndY = drawTotals(doc, presupuesto, tableEndY);
+    const moneda = normalizarMoneda(presupuesto.moneda);
+    if (moneda === "USD") {
+      doc.setFontSize(9);
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(...EMERALD);
+      doc.text(NOTA_USD, 10, y - 4);
+    }
+    const tableEndY = drawItemsTable(doc, presupuesto.items, y, moneda);
+    // Se recalcula desde los ítems para que el PDF coincida siempre con la moneda del presupuesto.
+    const totalsEndY = drawTotals(doc, calcularTotales(presupuesto.items), tableEndY, moneda);
     y = totalsEndY;
   }
 
@@ -316,8 +329,8 @@ export async function generatePresupuestoPdf(presupuesto: Presupuesto) {
 
   // Product catalog section (collect all items from alternativas or main, deduplicate by name)
   const allItems = hasAlternativas
-    ? presupuesto.alternativas!.flatMap((a) => a.items)
-    : presupuesto.items;
+    ? presupuesto.alternativas!.flatMap((a) => a.items.map((i) => ({ ...i, moneda: normalizarMoneda(a.moneda) })))
+    : presupuesto.items.map((i) => ({ ...i, moneda: normalizarMoneda(presupuesto.moneda) }));
 
   const seenNames = new Set<string>();
   const catalogItems = allItems
@@ -362,7 +375,7 @@ export async function generatePresupuestoPdf(presupuesto: Presupuesto) {
       doc.setTextColor(60, 60, 60);
       doc.setFontSize(14);
       doc.setFont("helvetica", "bold");
-      doc.text(`Precio: ${fmt(item.precio_unitario)} / unidad`, 15, catY);
+      doc.text(`Precio: ${fmt(item.precio_unitario, item.moneda)} / unidad`, 15, catY);
       catY += 12;
 
       if (item.producto_imagen) {

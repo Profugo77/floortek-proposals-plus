@@ -19,6 +19,7 @@ export type Database = {
           created_at: string
           id: string
           iva: number
+          moneda: string
           nombre: string
           orden: number
           presupuesto_id: string
@@ -31,6 +32,7 @@ export type Database = {
           created_at?: string
           id?: string
           iva?: number
+          moneda?: string
           nombre?: string
           orden?: number
           presupuesto_id: string
@@ -42,6 +44,7 @@ export type Database = {
           created_at?: string
           id?: string
           iva?: number
+          moneda?: string
           nombre?: string
           orden?: number
           presupuesto_id?: string
@@ -133,10 +136,12 @@ export type Database = {
           fecha: string
           id: string
           iva: number
+          moneda: string
           numero: number
           subtotal_mano_obra: number
           subtotal_materiales: number
           total: number
+          total_usd: number
         }
         ComputedFields: never
         Insert: {
@@ -148,10 +153,12 @@ export type Database = {
           fecha?: string
           id?: string
           iva?: number
+          moneda?: string
           numero: number
           subtotal_mano_obra?: number
           subtotal_materiales?: number
           total?: number
+          total_usd?: number
         }
         Update: {
           cliente_direccion?: string
@@ -162,10 +169,12 @@ export type Database = {
           fecha?: string
           id?: string
           iva?: number
+          moneda?: string
           numero?: number
           subtotal_mano_obra?: number
           subtotal_materiales?: number
           total?: number
+          total_usd?: number
         }
         Relationships: []
       }

@@ -14,11 +14,11 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Alternativa, PresupuestoItem, Producto, calcularTotales, calcularSubtotalItem } from "@/types/presupuesto";
+import { Alternativa, Moneda, MONEDAS, PresupuestoItem, Producto, calcularTotales, calcularSubtotalItem, normalizarMoneda, totalesPorMoneda } from "@/types/presupuesto";
 import { supabase } from "@/integrations/supabase/client";
 import { generatePresupuestoPdf } from "@/lib/generatePdf";
 import { toast } from "sonner";
-import { Plus, FileDown, Package, Layers } from "lucide-react";
+import { Plus, FileDown, Package, Layers, DollarSign } from "lucide-react";
 import VoiceDictation from "@/components/VoiceDictation";
 
 interface LocationState {
@@ -30,6 +30,7 @@ interface LocationState {
     cliente_telefono: string;
     comentarios: string;
     fecha: string;
+    moneda?: Moneda;
     items: PresupuestoItem[];
     alternativas: Alternativa[];
   };
@@ -48,6 +49,7 @@ const Index = () => {
   const [items, setItems] = useState<PresupuestoItem[]>([]);
   const [comentarios, setComentarios] = useState("");
   const [saving, setSaving] = useState(false);
+  const [moneda, setMoneda] = useState<Moneda>("ARS");
 
   // Alternatives
   const [useAlternativas, setUseAlternativas] = useState(false);
@@ -68,6 +70,7 @@ const Index = () => {
       setClienteDireccion(editData.cliente_direccion);
       setClienteTelefono(editData.cliente_telefono);
       setComentarios(editData.comentarios || "");
+      setMoneda(normalizarMoneda(editData.moneda));
       if (editData.alternativas && editData.alternativas.length > 0) {
         setUseAlternativas(true);
         setAlternativas(editData.alternativas);
@@ -90,15 +93,18 @@ const Index = () => {
 
   const addProducto = useCallback((producto: Producto) => {
     const itemId = crypto.randomUUID();
+    // El catálogo está en pesos: en un presupuesto en dólares el precio se carga a mano.
+    const precio = moneda === "USD" ? 0 : producto.precio;
+    if (moneda === "USD") toast.info("El catálogo está en pesos: cargá el precio en dólares de este producto");
     const newItem: PresupuestoItem = {
       id: itemId,
       producto_nombre: producto.nombre,
       producto_imagen: producto.imagen_url,
       tipo: producto.tipo,
-      precio_unitario: producto.precio,
+      precio_unitario: precio,
       cantidad: 1,
       descuento: 0,
-      subtotal: producto.precio,
+      subtotal: precio,
     };
     setItems((prev) => [...prev, newItem]);
 
@@ -118,7 +124,7 @@ const Index = () => {
         supabase.from("productos").update({ m2_por_caja: data.m2_por_caja }).eq("nombre", producto.nombre).then(() => {});
       }
     }).catch(() => {});
-  }, []);
+  }, [moneda]);
 
   const handleVoiceResult = useCallback((result: {
     cliente_nombre: string;
@@ -151,7 +157,8 @@ const Index = () => {
     }));
 
     setItems((prev) => [...prev, ...newItems]);
-  }, []);
+    if (moneda === "USD") toast.info("Revisá los precios: el catálogo está en pesos y este presupuesto es en dólares");
+  }, [moneda]);
 
   const addManualItem = useCallback(() => {
     if (!manualNombre || !manualPrecio) {
@@ -225,6 +232,7 @@ const Index = () => {
         id: crypto.randomUUID(),
         nombre: "Alternativa 1",
         orden: 0,
+        moneda,
         items: [...items],
         ...calcularTotales(items),
       };
@@ -232,8 +240,9 @@ const Index = () => {
     } else if (!enabled && alternativas.length > 0) {
       // Move first alternativa items back to main
       setItems(alternativas[0].items);
+      setMoneda(normalizarMoneda(alternativas[0].moneda));
     }
-  }, [items, alternativas]);
+  }, [items, alternativas, moneda]);
 
   const cancelEdit = useCallback(() => {
     setEditId(null);
@@ -246,6 +255,7 @@ const Index = () => {
     setUseAlternativas(false);
     setAlternativas([]);
     setMostrarTotalGeneral(false);
+    setMoneda("ARS");
   }, []);
 
   const guardarYGenerarPdf = async () => {
@@ -263,18 +273,13 @@ const Index = () => {
       return;
     }
 
-    // Calculate grand totals
-    const grandTotales = useAlternativas
-      ? alternativas.reduce(
-          (acc, alt) => ({
-            subtotal_materiales: acc.subtotal_materiales + alt.subtotal_materiales,
-            subtotal_mano_obra: acc.subtotal_mano_obra + alt.subtotal_mano_obra,
-            iva: acc.iva + alt.iva,
-            total: acc.total + alt.total,
-          }),
-          { subtotal_materiales: 0, subtotal_mano_obra: 0, iva: 0, total: 0 }
-        )
-      : totales;
+    // Totales por moneda: las columnas generales guardan pesos; los dólares van aparte.
+    const grupos = totalesPorMoneda(useAlternativas ? alternativas : [{ ...totales, moneda }]);
+    const ceros = { subtotal_materiales: 0, subtotal_mano_obra: 0, iva: 0, total: 0 };
+    const { moneda: _m, ...totalesPesos } = grupos.find((g) => g.moneda === "ARS") || { ...ceros, moneda: "ARS" as Moneda };
+    const totalUsd = grupos.find((g) => g.moneda === "USD")?.total || 0;
+    const monedaPresupuesto: Moneda = useAlternativas ? (grupos.some((g) => g.moneda === "ARS") ? "ARS" : "USD") : moneda;
+    const grandTotales = { ...totalesPesos, total_usd: totalUsd, moneda: monedaPresupuesto };
 
     setSaving(true);
     try {
@@ -295,6 +300,8 @@ const Index = () => {
             subtotal_mano_obra: grandTotales.subtotal_mano_obra,
             iva: grandTotales.iva,
             total: grandTotales.total,
+            total_usd: grandTotales.total_usd,
+            moneda: grandTotales.moneda,
           })
           .eq("id", editId);
 
@@ -323,6 +330,8 @@ const Index = () => {
             subtotal_mano_obra: grandTotales.subtotal_mano_obra,
             iva: grandTotales.iva,
             total: grandTotales.total,
+            total_usd: grandTotales.total_usd,
+            moneda: grandTotales.moneda,
           })
           .select()
           .single();
@@ -342,6 +351,7 @@ const Index = () => {
               presupuesto_id: presupuestoId,
               nombre: alt.nombre,
               orden: alt.orden,
+              moneda: normalizarMoneda(alt.moneda),
               subtotal_materiales: alt.subtotal_materiales,
               subtotal_mano_obra: alt.subtotal_mano_obra,
               iva: alt.iva,
@@ -479,20 +489,12 @@ const Index = () => {
               </Card>
             )}
             {useAlternativas && mostrarTotalGeneral && alternativas.length > 1 && (() => {
-              const grand = alternativas.reduce(
-                (acc, a) => ({
-                  subtotal_materiales: acc.subtotal_materiales + a.subtotal_materiales,
-                  subtotal_mano_obra: acc.subtotal_mano_obra + a.subtotal_mano_obra,
-                  iva: acc.iva + a.iva,
-                  total: acc.total + a.total,
-                }),
-                { subtotal_materiales: 0, subtotal_mano_obra: 0, iva: 0, total: 0 }
-              );
-              return (
-                <Card className="border-2 border-primary">
+              const grupos = totalesPorMoneda(alternativas);
+              return grupos.map((grand) => (
+                <Card key={grand.moneda} className="border-2 border-primary" data-testid={`total-general-${grand.moneda}`}>
                   <CardHeader className="pb-2 pt-3">
                     <CardTitle className="text-sm font-bold text-primary uppercase tracking-wide">
-                      Total General
+                      Total General{grupos.length > 1 || grand.moneda === "USD" ? (grand.moneda === "USD" ? " en dólares" : " en pesos") : ""}
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="pb-3">
@@ -501,19 +503,36 @@ const Index = () => {
                       subtotalManoObra={grand.subtotal_mano_obra}
                       iva={grand.iva}
                       total={grand.total}
+                      moneda={grand.moneda}
                     />
                   </CardContent>
                 </Card>
-              );
+              ));
             })()}
           </>
         ) : (
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Package className="h-5 w-5 text-primary" />
-                Ítems del Presupuesto
-              </CardTitle>
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Package className="h-5 w-5 text-primary" />
+                  Ítems del Presupuesto
+                </CardTitle>
+                <div className="flex items-center gap-2">
+                  <DollarSign className="h-4 w-4 text-primary" />
+                  <Label htmlFor="moneda-presupuesto" className="text-sm font-medium">Moneda</Label>
+                  <Select value={moneda} onValueChange={(v) => setMoneda(v as Moneda)}>
+                    <SelectTrigger id="moneda-presupuesto" className="h-8 w-[150px] text-sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MONEDAS.map((m) => (
+                        <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
@@ -532,7 +551,7 @@ const Index = () => {
                   <Input placeholder="Nombre del producto" value={manualNombre} onChange={(e) => setManualNombre(e.target.value)} />
                 </div>
                 <div className="w-28">
-                  <Label className="text-xs text-muted-foreground">Precio</Label>
+                  <Label className="text-xs text-muted-foreground">Precio{moneda === "USD" ? " (US$)" : ""}</Label>
                   <Input type="number" placeholder="Precio" value={manualPrecio} onChange={(e) => setManualPrecio(e.target.value)} />
                 </div>
                 <div className="w-36">
@@ -550,7 +569,7 @@ const Index = () => {
                 </Button>
               </div>
 
-              <ItemsTable items={items} onUpdate={updateItem} onRemove={removeItem} />
+              <ItemsTable items={items} onUpdate={updateItem} onRemove={removeItem} moneda={moneda} />
             </CardContent>
           </Card>
         )}
@@ -576,6 +595,7 @@ const Index = () => {
               subtotalManoObra={totales.subtotal_mano_obra}
               iva={totales.iva}
               total={totales.total}
+              moneda={moneda}
             />
           )}
           <div className={`flex items-end ${useAlternativas ? "md:col-span-2" : ""}`}>

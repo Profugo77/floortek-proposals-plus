@@ -1,4 +1,4 @@
-import { PresupuestoItem, calcularSubtotalItem } from "@/types/presupuesto";
+import { PresupuestoItem, Moneda, calcularSubtotalItem, formatMonto } from "@/types/presupuesto";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,9 +9,10 @@ interface Props {
   items: PresupuestoItem[];
   onUpdate: (index: number, field: string, value: string | number) => void;
   onRemove: (index: number) => void;
+  moneda?: Moneda;
 }
 
-const ItemsTable = ({ items, onUpdate, onRemove }: Props) => {
+const ItemsTable = ({ items, onUpdate, onRemove, moneda }: Props) => {
   if (items.length === 0) {
     return (
       <div className="text-center py-8 text-muted-foreground">
@@ -27,7 +28,7 @@ const ItemsTable = ({ items, onUpdate, onRemove }: Props) => {
           <tr className="bg-primary text-primary-foreground">
              <th className="px-3 py-2 text-left rounded-tl-md">Producto</th>
              <th className="px-3 py-2 text-center w-28">Tipo</th>
-             <th className="px-3 py-2 text-right w-28">Precio Unit.</th>
+             <th className="px-3 py-2 text-right w-28">Precio Unit.{moneda === "USD" ? " US$" : ""}</th>
              <th className="px-3 py-2 text-center w-20">Cant.</th>
              <th className="px-3 py-2 text-center w-20">Desc.%</th>
               <th className="px-3 py-2 text-center w-24">Incluir IVA</th>
@@ -109,7 +110,7 @@ const ItemsTable = ({ items, onUpdate, onRemove }: Props) => {
                 )}
               </td>
               <td className="px-3 py-2 text-right font-semibold">
-                ${calcularSubtotalItem(item).toLocaleString("es-AR", { minimumFractionDigits: 2 })}
+                {formatMonto(calcularSubtotalItem(item), moneda)}
               </td>
               <td className="px-1 py-2 text-center">
                 {item.producto_imagen && (

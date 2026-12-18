@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { generatePresupuestoPdf } from "@/lib/generatePdf";
 import { generateListaObraPdf } from "@/lib/generateListaObra";
-import { PresupuestoItem, Alternativa, calcularTotales } from "@/types/presupuesto";
+import { PresupuestoItem, Alternativa, calcularTotales, formatMonto, normalizarMoneda } from "@/types/presupuesto";
 import { inferirUnidad, Unidad } from "@/lib/unidades";
 import UnidadesFaltantesDialog, {
   MaterialFaltante,
@@ -28,10 +28,18 @@ interface PresupuestoRow {
   subtotal_mano_obra: number;
   iva: number;
   total: number;
+  total_usd: number;
+  moneda: string;
   created_at: string;
 }
 
-const fmt = (n: number) => `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`;
+/** Total del historial: pesos y dólares nunca se suman entre sí. */
+const fmtTotal = (p: { total: number; total_usd: number }) => {
+  const partes: string[] = [];
+  if (p.total > 0 || !(p.total_usd > 0)) partes.push(formatMonto(p.total, "ARS"));
+  if (p.total_usd > 0) partes.push(formatMonto(p.total_usd, "USD"));
+  return partes;
+};
 
 const Historial = () => {
   const navigate = useNavigate();
@@ -114,6 +122,7 @@ const Historial = () => {
           id: alt.id,
           nombre: alt.nombre,
           orden: alt.orden,
+          moneda: normalizarMoneda(alt.moneda),
           items: altItems,
           ...totales,
         };
@@ -138,6 +147,7 @@ const Historial = () => {
           cliente_telefono: p.cliente_telefono,
           comentarios: p.comentarios,
           fecha: p.fecha,
+          moneda: normalizarMoneda(p.moneda),
           ...result,
         },
       },
@@ -150,6 +160,7 @@ const Historial = () => {
 
     await generatePresupuestoPdf({
       ...p,
+      moneda: normalizarMoneda(p.moneda),
       items: result.items,
       alternativas: result.alternativas.length > 0 ? result.alternativas : undefined,
     });
@@ -423,7 +434,11 @@ const Historial = () => {
                           {new Date(p.fecha).toLocaleDateString("es-AR")}
                         </td>
                         <td className="px-3 py-3">{p.cliente_nombre}</td>
-                        <td className="px-3 py-3 text-right font-semibold">{fmt(p.total)}</td>
+                        <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">
+                          {fmtTotal(p).map((t) => (
+                            <div key={t}>{t}</div>
+                          ))}
+                        </td>
                         <td className="px-3 py-3 text-center">
                           <div className="flex items-center justify-center gap-1">
                             <Button
