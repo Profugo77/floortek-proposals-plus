@@ -90,6 +90,48 @@ function drawFooter(doc: jsPDF) {
   doc.line(pageW / 2, footerY + 3, pageW / 2, pageH - 3);
 }
 
+interface ReferenceImageData {
+  data: string;
+  width: number;
+  height: number;
+}
+
+/** Normaliza una imagen subida por el usuario y conserva su proporción para el PDF. */
+async function loadReferenceImageForPdf(dataUrl: string): Promise<ReferenceImageData | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        if (!img.naturalWidth || !img.naturalHeight) {
+          resolve(null);
+          return;
+        }
+        const scale = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve({
+          data: canvas.toDataURL("image/jpeg", 0.9),
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        });
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
 /** Draw header with full-width image */
 function drawHeader(doc: jsPDF, headerData: string | null, presupuesto?: Presupuesto) {
   const pageW = doc.internal.pageSize.getWidth();
@@ -185,6 +227,92 @@ function drawTotals(doc: jsPDF, totales: Totales, startY: number, moneda?: Moned
   doc.text(fmt(totales.total, moneda), valX, tY, { align: "right" });
 
   return tY;
+}
+
+function startReferencePage(doc: jsPDF, sectionTitle = "Referencias") {
+  const pageW = doc.internal.pageSize.getWidth();
+  doc.addPage();
+  doc.setFillColor(...EMERALD);
+  doc.rect(0, 0, pageW, 25, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(14);
+  doc.setFont("helvetica", "bold");
+  doc.text(sectionTitle, pageW / 2, 16, { align: "center" });
+  drawFooter(doc);
+}
+
+/** Agrega enlaces clicables e imágenes de referencia después de todas las fichas de productos. */
+async function drawReferences(doc: jsPDF, presupuesto: Presupuesto) {
+  const referencias = presupuesto.referencias || [];
+  if (referencias.length === 0) return;
+
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const links = referencias.filter((referencia) => referencia.tipo === "link" && referencia.url);
+  const imagenes = referencias.filter((referencia) => referencia.tipo === "imagen");
+
+  if (links.length > 0) {
+    startReferencePage(doc);
+    let y = 42;
+    doc.setTextColor(...EMERALD);
+    doc.setFontSize(16);
+    doc.setFont("helvetica", "bold");
+    doc.text("Enlaces de referencia", 15, y);
+    y += 13;
+
+    for (const link of links) {
+      const titulo = link.titulo || link.url!;
+      const titleLines = doc.splitTextToSize(titulo, pageW - 30);
+      doc.setFontSize(8);
+      const urlLines = doc.splitTextToSize(link.url!, pageW - 30);
+      const blockHeight = titleLines.length * 6 + urlLines.length * 4 + 12;
+
+      if (y + blockHeight > pageH - 38) {
+        startReferencePage(doc);
+        y = 42;
+      }
+
+      doc.setTextColor(45, 45, 45);
+      doc.setFontSize(12);
+      doc.setFont("helvetica", "bold");
+      doc.text(titleLines, 15, y);
+      const urlY = y + titleLines.length * 6 + 2;
+      doc.setTextColor(...EMERALD);
+      doc.setFontSize(8);
+      doc.setFont("helvetica", "normal");
+      doc.text(urlLines, 15, urlY);
+      doc.link(15, urlY - 3, pageW - 30, urlLines.length * 4, { url: link.url! });
+      y = urlY + urlLines.length * 4 + 10;
+    }
+  }
+
+  for (const imagen of imagenes) {
+    startReferencePage(doc);
+    let y = 42;
+    doc.setTextColor(...EMERALD);
+    doc.setFontSize(16);
+    doc.setFont("helvetica", "bold");
+    const titleLines = doc.splitTextToSize(imagen.titulo || "Imagen de referencia", pageW - 30);
+    doc.text(titleLines, 15, y);
+    y += titleLines.length * 7 + 5;
+
+    if (!imagen.imagen_data) {
+      throw new Error(`No se pudo incluir la imagen «${imagen.titulo}» en el PDF`);
+    }
+    const imageData = await loadReferenceImageForPdf(imagen.imagen_data);
+    if (!imageData) {
+      throw new Error(`No se pudo leer la imagen «${imagen.titulo}»`);
+    }
+
+    const maxWidth = pageW - 30;
+    const maxHeight = pageH - 40 - y;
+    const scale = Math.min(maxWidth / imageData.width, maxHeight / imageData.height);
+    const width = imageData.width * scale;
+    const height = imageData.height * scale;
+    const x = (pageW - width) / 2;
+    const imageY = y + Math.max(0, (maxHeight - height) / 2);
+    doc.addImage(imageData.data, "JPEG", x, imageY, width, height);
+  }
 }
 
 export async function generatePresupuestoPdf(presupuesto: Presupuesto) {
@@ -417,6 +545,8 @@ export async function generatePresupuestoPdf(presupuesto: Presupuesto) {
       drawFooter(doc);
     }
   }
+
+  await drawReferences(doc, presupuesto);
 
   const safeNombre = presupuesto.cliente_nombre.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ ]/g, "").trim().replace(/\s+/g, "_");
   doc.save(`FloorTek-FT-${String(presupuesto.numero || 0).padStart(4, "0")}-${safeNombre}.pdf`);

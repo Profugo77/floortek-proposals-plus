@@ -7,6 +7,7 @@ import ProductoSearch from "@/components/ProductoSearch";
 import ItemsTable from "@/components/ItemsTable";
 import TotalesPanel from "@/components/TotalesPanel";
 import AlternativasManager from "@/components/AlternativasManager";
+import ReferenciasManager from "@/components/ReferenciasManager";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,9 +15,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Alternativa, Moneda, MONEDAS, PresupuestoItem, Producto, calcularTotales, calcularSubtotalItem, normalizarMoneda, totalesPorMoneda } from "@/types/presupuesto";
+import { Alternativa, Moneda, MONEDAS, PresupuestoItem, Producto, ReferenciaPresupuesto, calcularTotales, calcularSubtotalItem, normalizarMoneda, totalesPorMoneda } from "@/types/presupuesto";
 import { supabase } from "@/integrations/supabase/client";
 import { generatePresupuestoPdf } from "@/lib/generatePdf";
+import { guardarReferencias } from "@/lib/referencias";
 import { toast } from "sonner";
 import { Plus, FileDown, Package, Layers, DollarSign } from "lucide-react";
 import VoiceDictation from "@/components/VoiceDictation";
@@ -33,6 +35,7 @@ interface LocationState {
     moneda?: Moneda;
     items: PresupuestoItem[];
     alternativas: Alternativa[];
+    referencias?: ReferenciaPresupuesto[];
   };
 }
 
@@ -48,6 +51,7 @@ const Index = () => {
   const [clienteTelefono, setClienteTelefono] = useState("");
   const [items, setItems] = useState<PresupuestoItem[]>([]);
   const [comentarios, setComentarios] = useState("");
+  const [referencias, setReferencias] = useState<ReferenciaPresupuesto[]>([]);
   const [saving, setSaving] = useState(false);
   const [moneda, setMoneda] = useState<Moneda>("ARS");
 
@@ -70,6 +74,7 @@ const Index = () => {
       setClienteDireccion(editData.cliente_direccion);
       setClienteTelefono(editData.cliente_telefono);
       setComentarios(editData.comentarios || "");
+      setReferencias(editData.referencias || []);
       setMoneda(normalizarMoneda(editData.moneda));
       if (editData.alternativas && editData.alternativas.length > 0) {
         setUseAlternativas(true);
@@ -251,6 +256,7 @@ const Index = () => {
     setClienteDireccion("");
     setClienteTelefono("");
     setComentarios("");
+    setReferencias([]);
     setItems([]);
     setUseAlternativas(false);
     setAlternativas([]);
@@ -398,6 +404,8 @@ const Index = () => {
         if (itemsError) throw itemsError;
       }
 
+      await guardarReferencias(presupuestoId, referencias);
+
       // Generate PDF
       await generatePresupuestoPdf({
         ...grandTotales,
@@ -407,6 +415,7 @@ const Index = () => {
         cliente_direccion: clienteDireccion,
         cliente_telefono: clienteTelefono,
         comentarios,
+        referencias,
         fecha: presupuestoFecha,
         items: useAlternativas ? [] : items,
         alternativas: useAlternativas ? alternativas : undefined,
@@ -586,6 +595,8 @@ const Index = () => {
             />
           </CardContent>
         </Card>
+
+        <ReferenciasManager referencias={referencias} onChange={setReferencias} />
 
         {/* Totals and actions */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

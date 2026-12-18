@@ -126,6 +126,48 @@ export type Database = {
           },
         ]
       }
+      presupuesto_referencias: {
+        Row: {
+          created_at: string
+          id: string
+          orden: number
+          presupuesto_id: string
+          storage_path: string | null
+          tipo: string
+          titulo: string
+          url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          orden?: number
+          presupuesto_id: string
+          storage_path?: string | null
+          tipo: string
+          titulo?: string
+          url?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          orden?: number
+          presupuesto_id?: string
+          storage_path?: string | null
+          tipo?: string
+          titulo?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "presupuesto_referencias_presupuesto_id_fkey"
+            columns: ["presupuesto_id"]
+            isOneToOne: false
+            referencedRelation: "presupuestos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       presupuestos: {
         Row: {
           cliente_direccion: string

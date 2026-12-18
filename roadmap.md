@@ -1,4 +1,5 @@
 # Tareas
-- [x] Moneda (pesos o dólares) por presupuesto y por alternativa; productos del catálogo entran sin precio en dólares.
-- [x] Total general separado por moneda en pantalla y PDF.
-- [x] Verificado en pantalla y PDF con datos simulados; historial y reapertura en dólares sin probar con un presupuesto real.
+- [x] Agregar imágenes y enlaces de referencia al presupuesto, también con alternativas.
+- [x] Guardar imágenes en almacenamiento privado y recuperar referencias al editar o regenerar desde Historial.
+- [x] Incorporar enlaces clicables e imágenes con proporción original al final del PDF.
+- [x] Verificar en pantalla, guardado simulado, reapertura y contenido del PDF descargado.

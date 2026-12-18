@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { generatePresupuestoPdf } from "@/lib/generatePdf";
+import { cargarReferencias } from "@/lib/referencias";
 import { generateListaObraPdf } from "@/lib/generateListaObra";
 import { PresupuestoItem, Alternativa, calcularTotales, formatMonto, normalizarMoneda } from "@/types/presupuesto";
 import { inferirUnidad, Unidad } from "@/lib/unidades";
@@ -81,7 +82,7 @@ const Historial = () => {
     setLoading(false);
   };
 
-  const loadFullPresupuesto = async (p: PresupuestoRow) => {
+  const loadFullPresupuesto = async (p: PresupuestoRow, incluirReferencias = true) => {
     // Load alternativas
     const { data: altsData } = await supabase
       .from("presupuesto_alternativas")
@@ -99,6 +100,8 @@ const Historial = () => {
       toast.error("No se pudieron cargar los ítems");
       return null;
     }
+
+    const referencias = incluirReferencias ? await cargarReferencias(p.id) : [];
 
     const mapItem = (i: any): PresupuestoItem => ({
       id: i.id,
@@ -127,45 +130,54 @@ const Historial = () => {
           ...totales,
         };
       });
-      return { items: [], alternativas };
+      return { items: [], alternativas, referencias };
     } else {
-      return { items: itemsData.map(mapItem), alternativas: [] };
+      return { items: itemsData.map(mapItem), alternativas: [], referencias };
     }
   };
 
   const editarPresupuesto = async (p: PresupuestoRow) => {
-    const result = await loadFullPresupuesto(p);
-    if (!result) return;
+    try {
+      const result = await loadFullPresupuesto(p);
+      if (!result) return;
 
-    navigate("/", {
-      state: {
-        editPresupuesto: {
-          id: p.id,
-          numero: p.numero,
-          cliente_nombre: p.cliente_nombre,
-          cliente_direccion: p.cliente_direccion,
-          cliente_telefono: p.cliente_telefono,
-          comentarios: p.comentarios,
-          fecha: p.fecha,
-          moneda: normalizarMoneda(p.moneda),
-          ...result,
+      navigate("/", {
+        state: {
+          editPresupuesto: {
+            id: p.id,
+            numero: p.numero,
+            cliente_nombre: p.cliente_nombre,
+            cliente_direccion: p.cliente_direccion,
+            cliente_telefono: p.cliente_telefono,
+            comentarios: p.comentarios,
+            fecha: p.fecha,
+            moneda: normalizarMoneda(p.moneda),
+            ...result,
+          },
         },
-      },
-    });
+      });
+    } catch (error: any) {
+      toast.error(error.message || "No se pudo abrir el presupuesto");
+    }
   };
 
   const regenerarPdf = async (p: PresupuestoRow) => {
-    const result = await loadFullPresupuesto(p);
-    if (!result) return;
+    try {
+      const result = await loadFullPresupuesto(p);
+      if (!result) return;
 
-    await generatePresupuestoPdf({
-      ...p,
-      moneda: normalizarMoneda(p.moneda),
-      items: result.items,
-      alternativas: result.alternativas.length > 0 ? result.alternativas : undefined,
-    });
+      await generatePresupuestoPdf({
+        ...p,
+        moneda: normalizarMoneda(p.moneda),
+        items: result.items,
+        alternativas: result.alternativas.length > 0 ? result.alternativas : undefined,
+        referencias: result.referencias,
+      });
 
-    toast.success("PDF regenerado");
+      toast.success("PDF regenerado");
+    } catch (error: any) {
+      toast.error(error.message || "No se pudo regenerar el PDF");
+    }
   };
 
   /** Genera el PDF efectivamente, dado un mapa nombre->unidad ya completo. */
@@ -281,7 +293,7 @@ const Historial = () => {
   };
 
   const generarListaObra = async (p: PresupuestoRow) => {
-    const result = await loadFullPresupuesto(p);
+    const result = await loadFullPresupuesto(p, false);
     if (!result) return;
 
     const allItems =

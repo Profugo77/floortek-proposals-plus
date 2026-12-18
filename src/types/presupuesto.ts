@@ -52,6 +52,16 @@ export interface Alternativa {
   total: number;
 }
 
+export interface ReferenciaPresupuesto {
+  id: string;
+  tipo: 'imagen' | 'link';
+  titulo: string;
+  url?: string;
+  storage_path?: string;
+  imagen_data?: string;
+  archivo?: File;
+}
+
 export interface Presupuesto {
   id?: string;
   numero?: number;
@@ -62,6 +72,7 @@ export interface Presupuesto {
   items: PresupuestoItem[];
   alternativas?: Alternativa[];
   comentarios?: string;
+  referencias?: ReferenciaPresupuesto[];
   moneda?: Moneda;
   total_usd?: number;
   subtotal_materiales: number;
