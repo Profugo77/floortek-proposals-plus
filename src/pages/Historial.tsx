@@ -207,7 +207,8 @@ const Historial = () => {
                 await supabase
                   .from("productos")
                   .update({ m2_por_caja: data.m2_por_caja })
-                  .eq("nombre", nombre);
+                  .eq("nombre", nombre)
+                  .eq("tipo", "material");
               }
             } catch {
               /* noop */
@@ -269,7 +270,8 @@ const Historial = () => {
         await supabase
           .from("productos")
           .update({ m2_por_caja: val })
-          .eq("nombre", nombre);
+          .eq("nombre", nombre)
+          .eq("tipo", "material");
       })
     );
 

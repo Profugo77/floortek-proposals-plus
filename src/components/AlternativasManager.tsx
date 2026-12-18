@@ -111,22 +111,24 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
     };
     updateAltItems(altId, (items) => [...items, newItem]);
 
-    supabase.functions.invoke("enriquecer-producto", {
-      body: { nombre: producto.nombre },
-    }).then(({ data }) => {
-      if (data?.imagen || data?.descripcion) {
-        updateAltItems(altId, (items) =>
-          items.map((item) =>
-            item.id === itemId
-              ? { ...item, producto_imagen: data.imagen || item.producto_imagen, producto_descripcion: data.descripcion || item.producto_descripcion }
-              : item
-          )
-        );
-      }
-      if (data?.m2_por_caja) {
-        supabase.from("productos").update({ m2_por_caja: data.m2_por_caja }).eq("nombre", producto.nombre).then(() => {});
-      }
-    }).catch(() => {});
+    if (producto.tipo === "material") {
+      supabase.functions.invoke("enriquecer-producto", {
+        body: { nombre: producto.nombre },
+      }).then(({ data }) => {
+        if (data?.imagen || data?.descripcion) {
+          updateAltItems(altId, (items) =>
+            items.map((item) =>
+              item.id === itemId
+                ? { ...item, producto_imagen: data.imagen || item.producto_imagen, producto_descripcion: data.descripcion || item.producto_descripcion }
+                : item
+            )
+          );
+        }
+        if (data?.m2_por_caja) {
+          supabase.from("productos").update({ m2_por_caja: data.m2_por_caja }).eq("nombre", producto.nombre).eq("tipo", "material").then(() => {});
+        }
+      }).catch(() => {});
+    }
   }, [updateAltItems, alternativas]);
 
   const addManualItemToAlt = useCallback((altId: string) => {
@@ -170,7 +172,7 @@ const AlternativasManager = ({ alternativas, onChange }: Props) => {
           );
         }
         if (data?.m2_por_caja) {
-          supabase.from("productos").update({ m2_por_caja: data.m2_por_caja }).eq("nombre", nombreToEnrich).then(() => {});
+          supabase.from("productos").update({ m2_por_caja: data.m2_por_caja }).eq("nombre", nombreToEnrich).eq("tipo", "material").then(() => {});
         }
       }).catch(() => {});
     }
